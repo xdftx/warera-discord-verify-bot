@@ -5,7 +5,11 @@ import type {
 } from "discord-api-types/v10";
 import { buildApi } from "./api";
 import { handleWebhookEvent } from "./handlers/install-event";
-import { verifySignature, addRoleToMember, removeRoleFromMember } from "./lib/discord";
+import {
+  verifySignature,
+  addRoleToMember,
+  removeRoleFromMember,
+} from "./lib/discord";
 import { fetchPartyById } from "./lib/warera-api";
 import { runVerifyStart } from "./handlers/verify";
 import { runVerifyConfirm } from "./handlers/confirm";
@@ -27,7 +31,11 @@ const PARTY_ROLE_ID = "1580308726655615158";
 const api = buildApi();
 
 export default {
-  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  async fetch(
+    req: Request,
+    env: Env,
+    ctx: ExecutionContext,
+  ): Promise<Response> {
     const url = new URL(req.url);
 
     if (url.pathname.startsWith("/api/")) {
@@ -42,42 +50,52 @@ export default {
     const sig = req.headers.get("x-signature-ed25519");
     const ts = req.headers.get("x-signature-timestamp");
 
-    const ok = await verifySignature(env.DISCORD_PUBLIC_KEY, body, sig, ts);
+    const ok = await verifySignature(
+      env.DISCORD_PUBLIC_KEY,
+      body,
+      sig,
+      ts,
+    );
 
-    if (!ok) return new Response("bad signature", { status: 401 });
-
-    if (url.pathname === "/discord/events") {
-      const payload = JSON.parse(body);
-
-      if (payload.type === 0) return new Response(null, { status: 204 });
-
-      if (payload.type === 1) {
-        ctx.waitUntil(
-          handleWebhookEvent(env, payload).catch((e) =>
-            console.error("webhook event failed:", e),
-          ),
-        );
-        return new Response(null, { status: 204 });
-      }
-
-      return new Response("unhandled webhook type", { status: 400 });
+    if (!ok) {
+      return new Response("bad signature", { status: 401 });
     }
 
-    const interaction = JSON.parse(body);
+    const payload = JSON.parse(body);
 
-    if (interaction.type === InteractionType.Ping) {
+    // Discord endpoint verification: PING must receive PONG.
+    if (payload.type === InteractionType.Ping) {
       return json({ type: InteractionResponseType.Pong });
     }
 
+    if (url.pathname === "/discord/events") {
+      if (payload.type === 0) {
+        return new Response(null, { status: 204 });
+      }
+
+      ctx.waitUntil(
+        handleWebhookEvent(env, payload).catch((e) =>
+          console.error("webhook event failed:", e),
+        ),
+      );
+
+      return new Response(null, { status: 204 });
+    }
+
+    const interaction = payload;
+
     if (interaction.type === InteractionType.MessageComponent) {
       const mc = interaction as APIMessageComponentInteraction;
-      const customId = (mc.data as { custom_id?: string }).custom_id ?? "";
+      const customId =
+        (mc.data as { custom_id?: string }).custom_id ?? "";
 
       if (customId === "verify:start") {
         return json(verifyModalResponse());
       }
 
-      ctx.waitUntil(safeHandle(env, mc.token, () => handleComponent(mc, env)));
+      ctx.waitUntil(
+        safeHandle(env, mc.token, () => handleComponent(mc, env)),
+      );
 
       return new Response(DEFERRED_UPDATE, {
         headers: { "content-type": "application/json" },
@@ -87,7 +105,9 @@ export default {
     if (interaction.type === InteractionType.ModalSubmit) {
       const ms = interaction as APIModalSubmitInteraction;
 
-      ctx.waitUntil(safeHandle(env, ms.token, () => handleModalSubmit(ms, env)));
+      ctx.waitUntil(
+        safeHandle(env, ms.token, () => handleModalSubmit(ms, env)),
+      );
 
       return new Response(DEFERRED_EPHEMERAL, {
         headers: { "content-type": "application/json" },
@@ -136,7 +156,10 @@ async function syncPartyRoles(env: Env): Promise<void> {
       for (const key of page.keys) {
         const discordUserId = key.name.slice(2);
 
-        const link = await env.LINKS.get(key.name, "json") as Link | null;
+        const link = (await env.LINKS.get(
+          key.name,
+          "json",
+        )) as Link | null;
 
         if (!link) continue;
 
@@ -183,7 +206,6 @@ async function syncPartyRoles(env: Env): Promise<void> {
 
       cursor = page.list_complete ? undefined : page.cursor;
     } while (cursor);
-
   } catch (error) {
     console.error("Party role synchronization failed:", error);
     return;
@@ -200,19 +222,23 @@ function verifyModalResponse() {
     data: {
       custom_id: "verify_modal",
       title: "Verify your War Era account",
-      components: [{
-        type: 1,
-        components: [{
-          type: 4,
-          custom_id: "username",
-          label: "War Era username",
-          style: 1,
-          min_length: 2,
-          max_length: 32,
-          required: true,
-          placeholder: "your in-game username",
-        }],
-      }],
+      components: [
+        {
+          type: 1,
+          components: [
+            {
+              type: 4,
+              custom_id: "username",
+              label: "War Era username",
+              style: 1,
+              min_length: 2,
+              max_length: 32,
+              required: true,
+              placeholder: "your in-game username",
+            },
+          ],
+        },
+      ],
     },
   };
 }
@@ -221,7 +247,8 @@ async function handleModalSubmit(
   interaction: APIModalSubmitInteraction,
   env: Env,
 ): Promise<void> {
-  const discordUserId = interaction.member?.user?.id ?? interaction.user?.id;
+  const discordUserId =
+    interaction.member?.user?.id ?? interaction.user?.id;
   const guildId = interaction.guild_id;
 
   if (!discordUserId || !guildId) return;
@@ -251,7 +278,11 @@ async function handleModalSubmit(
   }
 
   if (!username.trim()) {
-    await editFallback(env, interaction.token, "Username is required.");
+    await editFallback(
+      env,
+      interaction.token,
+      "Username is required.",
+    );
     return;
   }
 
@@ -268,12 +299,15 @@ async function handleComponent(
   interaction: APIMessageComponentInteraction,
   env: Env,
 ): Promise<void> {
-  const discordUserId = interaction.member?.user?.id ?? interaction.user?.id;
+  const discordUserId =
+    interaction.member?.user?.id ?? interaction.user?.id;
   const guildId = interaction.guild_id;
 
   if (!discordUserId || !guildId) return;
 
-  const customId = (interaction.data as { custom_id: string }).custom_id;
+  const customId = (
+    interaction.data as { custom_id: string }
+  ).custom_id;
 
   if (customId === "verify:confirm") {
     await runVerifyConfirm({
@@ -311,7 +345,9 @@ async function editFallback(
   );
 
   if (!r.ok) {
-    console.error(`editFallback failed: ${r.status} ${await r.text()}`);
+    console.error(
+      `editFallback failed: ${r.status} ${await r.text()}`,
+    );
   }
 }
 
