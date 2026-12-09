@@ -1,3 +1,4 @@
+```ts
 const BASE = "https://api2.warera.io/trpc";
 
 export class WareraApiError extends Error {
@@ -33,6 +34,24 @@ export interface WareraCompany {
   _id: string;
   name?: string;
   itemCode: string;
+}
+
+export interface WarEraParty {
+  _id: string;
+  name?: string;
+  members?: string[];
+}
+
+export async function fetchPartyById(partyId: string): Promise<WarEraParty> {
+  return trpcGet<WarEraParty>("party.getById", { partyId });
+}
+
+export async function isUserInParty(
+  partyId: string,
+  userId: string,
+): Promise<boolean> {
+  const party = await fetchPartyById(partyId);
+  return (party.members ?? []).includes(userId);
 }
 
 export async function resolveUsername(username: string): Promise<WareraUser | null> {
@@ -115,3 +134,4 @@ export async function fetchGovernment(countryId: string): Promise<import("../typ
     return null;
   }
 }
+```
