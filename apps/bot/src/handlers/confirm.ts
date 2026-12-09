@@ -3,19 +3,9 @@ import { addRoleToMember, editOriginalResponse } from "../lib/discord";
 import { consume, LIMITS } from "../lib/rate-limit";
 import {
   fetchCompanies,
-  fetchGovernment,
-  fetchUserById,
-  getCountryName,
   isUserInParty,
 } from "../lib/warera-api";
 import { friendlyApiError } from "../lib/warera-errors";
-import {
-  decideVerification,
-  normalizeConfig,
-  rolesForCitizen,
-  rolesForForeignGov,
-} from "../lib/config";
-import { governmentRolesFor, positionsHeldBy } from "../lib/government";
 import { messages } from "../lib/messages";
 
 const WARERA_PARTY_ID = "6a767497e2a5702c346717e5";
@@ -35,14 +25,6 @@ export async function runVerifyConfirm(args: {
       components: [],
     });
 
-  const editEmbed = (embed: unknown) =>
-    editOriginalResponse({
-      appId: args.env.DISCORD_APP_ID,
-      interactionToken: args.interactionToken,
-      components: [],
-      embeds: [embed],
-    });
-
   const limit = await consume(
     args.env.TOKENS,
     `rl:confirm:${args.discordUserId}`,
@@ -50,7 +32,9 @@ export async function runVerifyConfirm(args: {
   );
 
   if (!limit.ok) {
-    await editText(messages.rateLimitConfirm(Math.ceil(limit.retryAfterSec / 60)));
+    await editText(
+      messages.rateLimitConfirm(Math.ceil(limit.retryAfterSec / 60)),
+    );
     return;
   }
 
@@ -86,7 +70,6 @@ export async function runVerifyConfirm(args: {
     return;
   }
 
-  // Check whether the War Era account belongs to the required party.
   let isMember: boolean;
 
   try {
@@ -104,99 +87,34 @@ export async function runVerifyConfirm(args: {
 
   if (!isMember) {
     await editText(
-      "تم إثبات ملكية حسابك، لكنك لست عضوًا في الحزب المطلوب. لن يتم منحك رتبة Discord.",
+      "تم إثبات ملكية حسابك، لكنك لست عضوًا في الحزب المطلوب. لن تحصل على رتبة Party Member.",
     );
     return;
   }
 
-  let countryId: string | undefined;
-  let userLevel: number | undefined;
-
-  try {
-    const user = await fetchUserById(pending.wareraUserId);
-    countryId = user.country;
-    userLevel = user.leveling?.level;
-  } catch {
-    // Best effort.
-  }
-
-  const countryName = await getCountryName(args.env.LINKS, countryId);
-
-  const cfg = normalizeConfig(
-    await args.env.GUILDS.get(`g:${args.guildId}`, "json"),
-  );
-
-  if (!cfg.verifiedRoleId) {
-    await editText(messages.setupIncomplete());
-    return;
-  }
-
-  const needsGovernment =
-    !!cfg.allowForeignGovernment ||
-    Object.keys(cfg.governmentRoles ?? {}).length > 0;
-
-  let positions: ReturnType<typeof positionsHeldBy> = [];
-
-  if (needsGovernment && countryId) {
-    const gov = await fetchGovernment(countryId);
-    positions = positionsHeldBy(gov, pending.wareraUserId);
-  }
-
-  const decision = decideVerification({
-    cfg,
-    countryName,
-    isForeignGov: positions.length > 0,
+  const result = await addRoleToMember({
+    botToken: args.env.DISCORD_BOT_TOKEN,
+    guildId: args.guildId,
+    userId: args.discordUserId,
+    roleId: PARTY_MEMBER_ROLE_ID,
   });
 
-  if (!decision.allowed) {
-    if (decision.reason === "country-required") {
-      await editText(messages.countryRequired());
-    } else {
-      await editText(
-        messages.countryNotAllowed(cfg.allowedCountries ?? [], countryName!),
-      );
-    }
+  if (!result.ok) {
+    console.error(
+      "Failed to add Party Member role:",
+      result.status,
+      result.body,
+    );
+
+    await editText(
+      "تعذر منحك رتبة الحزب. يرجى التواصل مع إدارة السيرفر.",
+    );
     return;
-  }
-
-  const baseRoles =
-    decision.mode === "citizen"
-      ? rolesForCitizen(cfg, countryName, userLevel)
-      : rolesForForeignGov(cfg, countryName!, userLevel);
-
-  const govRoles =
-    decision.mode === "citizen"
-      ? governmentRolesFor(cfg, positions)
-      : [];
-
-  // Include the required party role.
-  const allRoles = Array.from(
-    new Set([
-      ...baseRoles,
-      ...govRoles,
-      PARTY_MEMBER_ROLE_ID,
-    ]),
-  );
-
-  for (const roleId of allRoles) {
-    const res = await addRoleToMember({
-      botToken: args.env.DISCORD_BOT_TOKEN,
-      guildId: args.guildId,
-      userId: args.discordUserId,
-      roleId,
-    });
-
-    if (!res.ok) {
-      console.error("Failed to add Discord role:", res.status, res.body);
-      await editEmbed(messages.roleHierarchyFailure());
-      return;
-    }
   }
 
   const link: Link = {
     wareraUserId: pending.wareraUserId,
     wareraUsername: pending.wareraUsername,
-    country: countryName ?? undefined,
     verifiedAt: Math.floor(Date.now() / 1000),
   };
 
@@ -212,5 +130,7 @@ export async function runVerifyConfirm(args: {
     args.env.TOKENS.delete(`p:${args.discordUserId}`),
   ]);
 
-  await editEmbed(messages.verifiedSuccess());
+  await editText(
+    "تم التحقق بنجاح! أنت عضو في الحزب وحصلت على رتبة Party Member. 🎉",
+  );
 }
