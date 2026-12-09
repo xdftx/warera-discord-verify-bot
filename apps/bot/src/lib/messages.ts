@@ -1,12 +1,11 @@
 /**
- * Centralized copy and embed builders so handlers stay free of inline strings.
+ * Centralized copy and embed builders.
  */
 
 export const COLOR_PRIMARY = 0xc8821e;
 
 export const CREDIT_AUTHOR = {
-  name: "bot by Lundgren",
-  url: "https://app.warera.io/user/6a146313f0de273b8b1c27f6",
+  name: "WarEra Party Verification",
 };
 
 export interface Embed {
@@ -22,16 +21,17 @@ function brandedEmbed(description: string): Embed {
 }
 
 export const messages = {
-  verifiedSuccess: () => brandedEmbed("✓ Verified."),
+  verifiedSuccess: () =>
+    brandedEmbed("✓ Successfully verified! You are a member of the required WarEra party and received the Party Member role."),
 
   roleHierarchyFailure: () => brandedEmbed([
-    "Couldn't finish verification: the bot can't assign one of the required roles.",
+    "Couldn't finish verification: the bot can't assign the Party Member role.",
     "",
-    "Ask a mod to drag the **WarEra** bot role above the verified and country roles in *Server Settings → Roles*, then click Confirm again.",
+    "Ask a moderator to move the bot role above the Party Member role in Server Settings → Roles.",
   ].join("\n")),
 
   somethingWentWrong: () =>
-    "Something went wrong. Please try again, and ping a mod if it keeps happening.",
+    "Something went wrong. Please try again, and contact a moderator if the problem continues.",
 
   adminOnly: () => "Only admins can do that.",
 
@@ -39,30 +39,38 @@ export const messages = {
     "No pending verification found, or it expired. Click Verify again.",
 
   tokenNotFound: (token: string, username: string) => [
-    `No company named with the token \`${token}\` found on **${username}**.`,
+    `No company containing the token \`${token}\` was found on **${username}**.`,
     "",
     "Rename one of your companies to include the token, save, then click Confirm again.",
   ].join("\n"),
 
   setupIncomplete: () =>
-    "This server hasn't finished setup yet. An admin needs to run `/verify-config set-verified-role` first.",
+    "Verification setup is incomplete. Please contact a server administrator.",
 
   countryRequired: () =>
-    "Couldn't read your War Era country, so this country-restricted server can't verify you. Try again in a few minutes.",
+    "Country information is not required for party verification.",
 
-  countryNotAllowed: (allowed: string[], actual: string) =>
-    `This server only verifies citizens of: **${allowed.join(", ")}**. Your War Era account shows country **${actual}**, which isn't allowed. If that's a mistake, contact a server moderator.`,
+  countryNotAllowed: () =>
+    "Nationality restrictions are not used for party verification.",
 
   rateLimitVerifyStart: (mins: number) =>
     `You've started verification too many times. Try again in ${mins} minutes.`,
 
   rateLimitConfirm: (mins: number) =>
-    `Too many confirm attempts. Click Verify again in ${mins} minutes.`,
+    `Too many confirmation attempts. Click Verify again in ${mins} minutes.`,
 
-  rateLimitGlobal: () => "The bot is rate-limited globally right now. Try again in a minute.",
+  rateLimitGlobal: () =>
+    "The bot is rate-limited globally right now. Try again in a minute.",
 
-  apiDown: () => "The War Era API is down right now. Try again in a few minutes.",
-  apiRateLimited: () => "The War Era API rate-limited us. Wait a minute and try again.",
-  apiError: (status: number) => `War Era API error (${status}).`,
-  apiUnreachable: () => "Couldn't reach the War Era API. Try again in a minute.",
+  apiDown: () =>
+    "The War Era API is currently unavailable. Try again in a few minutes.",
+
+  apiRateLimited: () =>
+    "The War Era API rate-limited us. Wait a minute and try again.",
+
+  apiError: (status: number) =>
+    `War Era API error (${status}).`,
+
+  apiUnreachable: () =>
+    "Couldn't reach the War Era API. Try again in a minute.",
 };
