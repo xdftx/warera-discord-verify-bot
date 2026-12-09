@@ -1,4 +1,3 @@
-```ts
 const BASE = "https://api2.warera.io/trpc";
 
 export class WareraApiError extends Error {
@@ -134,4 +133,3 @@ export async function fetchGovernment(countryId: string): Promise<import("../typ
     return null;
   }
 }
-```
